@@ -49,7 +49,9 @@ images/
             └── Dockerfile   # -> <prefijo>/go-runtime:1.27-alpine3.25
 ```
 
-Por cada imagen construye, escanea con Trivy, crea el repositorio si falta, sube la imagen y actualiza su ficha. La descripción sale de `LABEL description="..."`. Si una imagen falla, no se publica y las demás continúan.
+Cada ejecución procesa **todas** las imágenes, también las ya publicadas, para mantenerlas al día. Las carpetas nuevas se incluyen solas.
+
+Por cada imagen construye desde cero (sin caché y con la imagen base recién descargada), escanea con Trivy, crea el repositorio si falta, sube la imagen y actualiza su ficha. La descripción sale de `LABEL description="..."`. Si una imagen falla, no se publica y las demás continúan.
 
 ```bash
 ecr-publisher publish --dry-run                    # construye y escanea, sin usar AWS
@@ -126,6 +128,7 @@ ecr-publisher/
 │   ├── aws.py       # Habla con ECR Public
 │   ├── project.py   # Encuentra las imágenes del repositorio
 │   ├── scanner.py   # Ejecuta Trivy
+│   ├── spanish.py   # Traduce los textos de Typer
 │   ├── docker.py    # Ejecuta Docker
 │   ├── config.py    # Guarda el perfil y las llaves
 │   └── errors.py

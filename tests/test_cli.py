@@ -205,3 +205,11 @@ def test_namespace_is_asked_once(calls, monkeypatch, repo_dir):
     assert runner.invoke(cli.app, args).exit_code == 0
     assert config.load() == {"profile": "p", "namespace": "yo"}
     assert calls[0] == calls[2] == ("build", "yo/nginx:1.30")
+
+
+def test_publish_always_builds_fresh(calls, monkeypatch, repo_dir):
+    fresh = []
+    monkeypatch.setattr(docker, "build", lambda *a, **k: fresh.append(k.get("fresh")))
+    result = runner.invoke(cli.app, ["publish", repo_dir, "--namespace", "yo", "-y"])
+    assert result.exit_code == 0, result.output
+    assert fresh == [True, True]

@@ -59,14 +59,15 @@ def require_daemon() -> None:
 
 
 def build(folder: Path, image: str, file: Path | None = None,
-          platform: str | None = None, no_cache: bool = False) -> None:
+          platform: str | None = None, fresh: bool = False) -> None:
+    """Con fresh, ignora la caché y descarga de nuevo la imagen base."""
     args = ["build", "--tag", image]
     if file:
         args += ["--file", str(file)]
     if platform:
         args += ["--platform", platform]
-    if no_cache:
-        args.append("--no-cache")
+    if fresh:
+        args += ["--no-cache", "--pull"]
     _run(*args, "--", str(folder), capture=False)
 
 

@@ -12,10 +12,10 @@ import boto3
 import typer
 from botocore.exceptions import BotoCoreError, ClientError
 
-from . import aws, config, docker, project, scanner
+from . import aws, config, docker, project, scanner, spanish
 from .errors import PublisherError
 
-app = typer.Typer(no_args_is_help=True, pretty_exceptions_show_locals=False)
+app = typer.Typer(cls=spanish.Group, no_args_is_help=True, pretty_exceptions_show_locals=False)
 
 
 @app.callback()
@@ -91,7 +91,7 @@ def open_session(profile: str | None) -> boto3.Session:
     return boto3.Session()  # en CI, boto3 busca un rol por su cuenta
 
 
-@app.command()
+@app.command(cls=spanish.Command)
 def configure():
     """Elige la cuenta de AWS o ingresa tus llaves."""
     with friendly_errors():
@@ -124,13 +124,13 @@ def upload(ecr, source: str, repo: str, tag: str) -> str:
     return target
 
 
-@app.command()
+@app.command(cls=spanish.Command)
 def push(
-    image: Annotated[str, typer.Argument(help="Imagen local, por ejemplo mi-app:1.0")],
+    image: Annotated[str, typer.Argument(metavar="imagen", help="Imagen local, por ejemplo mi-app:1.0")],
     build: Annotated[
-        Optional[Path], typer.Option(help="Construir antes la imagen desde esta carpeta")
+        Optional[Path], typer.Option(metavar="<carpeta>", help="Construir antes la imagen desde esta carpeta")
     ] = None,
-    file: Annotated[Optional[Path], typer.Option(help="Dockerfile para --build")] = None,
+    file: Annotated[Optional[Path], typer.Option(metavar="<archivo>", help="Dockerfile para --build")] = None,
     platform: Annotated[
         Optional[str], typer.Option(help="Plataforma para --build, por ejemplo linux/amd64")
     ] = None,
@@ -168,7 +168,7 @@ def push(
         typer.echo(f"Repositorio: {uri or f'{repo} (se creará)'}")
         typer.echo(f"Tag:         {tag}")
         if not yes:
-            typer.confirm("La imagen será PÚBLICA. ¿Continuar?", abort=True)
+            spanish.confirm("La imagen será PÚBLICA. ¿Continuar?")
 
         if build is not None:
             docker.build(build, image, file, platform)
@@ -179,10 +179,12 @@ def push(
         typer.secho(f"Publicada: {target}", fg="green")
 
 
-@app.command()
+@app.command(cls=spanish.Command)
 def publish(
     path: Annotated[
-        Path, typer.Argument(exists=True, file_okay=False, help="Carpeta con las imágenes")
+        Path, typer.Argument(
+            exists=True, file_okay=False, metavar="carpeta", help="Carpeta con las imágenes"
+        )
     ] = Path("."),
     only: Annotated[
         Optional[list[str]], typer.Option(help="Solo esta imagen; se puede repetir")
@@ -191,7 +193,6 @@ def publish(
         Optional[str], typer.Option(help="Prefijo de los repositorios (se recuerda)")
     ] = None,
     platform: Annotated[str, typer.Option(help="Plataforma de las imágenes")] = "linux/amd64",
-    no_cache: Annotated[bool, typer.Option("--no-cache", help="Construir desde cero")] = False,
     severity: Severity = "HIGH,CRITICAL",
     skip_scan: SkipScan = False,
     dry_run: Annotated[
@@ -200,7 +201,7 @@ def publish(
     profile: Profile = None,
     yes: Yes = False,
 ):
-    """Construye, escanea y publica todas las imágenes de un repositorio.
+    """Reconstruye desde cero, escanea y publica todas las imágenes de un repositorio.
 
     Espera la estructura images/<nombre>/<tag>/Dockerfile. También actualiza la
     ficha de la galería con README.md, USAGE.md y logo.png.
@@ -234,9 +235,7 @@ def publish(
                     state = "tag nuevo"
                 typer.echo(f"  {repo}:{image.tag}  ({state})")
             if not yes:
-                typer.confirm(
-                    f"Se publicarán {len(images)} imágenes PÚBLICAS. ¿Continuar?", abort=True
-                )
+                spanish.confirm(f"Se publicarán {len(images)} imágenes PÚBLICAS. ¿Continuar?")
             docker.login(*aws.get_docker_login(ecr))
 
         # Si una imagen falla, las demás siguen; al final se resume todo
@@ -246,7 +245,7 @@ def publish(
             typer.secho(f"\n== {source}", bold=True)
             done = ""
             try:
-                docker.build(image.folder, source, platform=platform, no_cache=no_cache)
+                docker.build(image.folder, source, platform=platform, fresh=True)
                 done = "construida"
                 if not skip_scan:
                     scanner.scan(source, severity, image.folder / ".trivyignore")

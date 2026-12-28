@@ -60,3 +60,13 @@ def test_docker_error_detail_is_shown(monkeypatch):
                         subprocess.CompletedProcess(args, 1, "", "No such image: app"))
     with pytest.raises(PublisherError, match="No such image: app"):
         docker.require_image("app")
+
+
+@pytest.mark.parametrize("fresh", [True, False])
+def test_fresh_build_ignores_cache_and_pulls_base(monkeypatch, tmp_path, fresh):
+    calls = []
+    monkeypatch.setattr(subprocess, "run", lambda args, **k:
+                        calls.append(args) or subprocess.CompletedProcess(args, 0))
+    docker.build(tmp_path, "app:1", fresh=fresh)
+    assert ("--no-cache" in calls[0]) is fresh
+    assert ("--pull" in calls[0]) is fresh
