@@ -9,11 +9,14 @@ from __future__ import annotations
 import os
 import re
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 
+from . import scanner
 from .errors import PublisherError
 
 DESCRIPTION = re.compile(r'^\s*LABEL\s+description="([^"]*)"', re.MULTILINE | re.IGNORECASE)
+MAX_ABOUT = 25_600  # límite de ECR Public para aboutText
 IGNORED = {"node_modules", "__pycache__"}
 
 
@@ -83,3 +86,19 @@ def catalog_data(image: Image) -> dict:
     if logo.is_file():
         data["logoImageBlob"] = logo.read_bytes()
     return data
+
+
+def add_security(data: dict, scans: dict, severity: str, day: date) -> None:
+    """Agrega el resultado del escaneo de cada versión al final de aboutText.
+
+    Sin README.md no agrega nada, para no reemplazar el texto ya publicado.
+    """
+    if "aboutText" not in data:
+        return
+    title = f"## Vulnerabilidades conocidas\n\nEscaneo con Trivy del {day.isoformat()}."
+    for with_ids in (True, False):  # si no cabe, muestra cantidades en vez de los CVE
+        sections = [scanner.to_markdown(t, severity, f, with_ids) for t, f in scans.items()]
+        text = "\n\n".join([data["aboutText"].rstrip(), title, *sections]) + "\n"
+        if len(text) <= MAX_ABOUT:
+            break
+    data["aboutText"] = text

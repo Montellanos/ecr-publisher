@@ -1,6 +1,8 @@
+from datetime import date
+
 import pytest
 
-from ecr_publisher import project
+from ecr_publisher import project, scanner
 from ecr_publisher.errors import PublisherError
 
 
@@ -68,3 +70,17 @@ def test_catalog_data(tmp_path):
     [image] = project.discover(tmp_path)
     assert project.catalog_data(image) == {
         "description": "Áéí", "aboutText": "Qué hace", "logoImageBlob": b"\x89PNG"}
+
+
+def test_security_report_fits_the_gallery_limit():
+    found = [scanner.Vulnerability(f"CVE-2026-{n}", "linux", "6", "", "HIGH") for n in range(5000)]
+    data = {"aboutText": "Hola"}
+    project.add_security(data, {"1": found}, "HIGH", date(2026, 1, 2))
+    assert len(data["aboutText"]) <= project.MAX_ABOUT
+    assert "5000" in data["aboutText"] and "2026-01-02" in data["aboutText"]
+
+
+def test_security_report_needs_a_readme():
+    data = {}
+    project.add_security(data, {"1": []}, "HIGH", date(2026, 1, 2))
+    assert data == {}  # así se conserva el texto que ya está en la galería

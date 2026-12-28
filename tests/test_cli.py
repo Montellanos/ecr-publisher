@@ -28,7 +28,7 @@ def calls(monkeypatch):
     monkeypatch.setattr(docker, "build",
                         lambda folder, image, *a, **k: log.append(("build", image)))
     monkeypatch.setattr(scanner, "require_trivy", lambda: None)
-    monkeypatch.setattr(scanner, "scan", lambda i, s, f=None: log.append(("scan", i)))
+    monkeypatch.setattr(scanner, "scan", lambda i, s, f=None: log.append(("scan", i)) or [])
     monkeypatch.setattr(docker, "login", lambda u, p: log.append(("login",)))
     monkeypatch.setattr(docker, "tag", lambda s, t: log.append(("tag", s, t)))
     monkeypatch.setattr(docker, "push", lambda t: log.append(("push", t)))
@@ -133,7 +133,7 @@ def test_push_builds_then_scans_then_pushes(calls):
     assert [c[0] for c in calls] == ["build", "scan", "login", "tag", "push"]
 
 
-def test_push_vulnerable_image_never_reaches_aws(calls, monkeypatch):
+def test_push_with_failed_scan_never_reaches_aws(calls, monkeypatch):
     def vulnerable(*a):
         raise PublisherError("CVE")
 
@@ -166,10 +166,11 @@ def test_publish_all(calls, monkeypatch, repo_dir):
     assert [c[1] for c in calls if c[0] == "catalog"] == ["yo/go-runtime", "yo/nginx"]
 
 
-def test_publish_skips_only_the_vulnerable_image(calls, monkeypatch, repo_dir):
+def test_publish_skips_only_the_image_with_secrets(calls, monkeypatch, repo_dir):
     def scan(image, severity, ignore_file):
         if "go-runtime" in image:
-            raise PublisherError("CVE")
+            raise PublisherError("secreto")
+        return []
 
     monkeypatch.setattr(scanner, "scan", scan)
     result = runner.invoke(cli.app, ["publish", repo_dir, "--namespace", "", "-y"])
@@ -222,3 +223,32 @@ def test_push_rejected_platform_changes_nothing(calls, monkeypatch):
     monkeypatch.setattr(docker, "require_image", wrong_platform)
     assert runner.invoke(cli.app, ["push", "app", "-y"]).exit_code == 1
     assert calls == []
+
+
+VULNERABLE = [scanner.Vulnerability("CVE-1", "tar", "7", "8", "HIGH"),
+              scanner.Vulnerability("CVE-2", "promzard", "4", "", "HIGH")]
+
+
+def test_vulnerable_images_are_published_and_reported(calls, monkeypatch, repo_dir, tmp_path):
+    images = tmp_path / "repo" / "images"
+    (images / "nginx" / "README.md").write_text("Hola", encoding="utf-8")
+    (images / "nginx" / "1.31").mkdir()
+    (images / "nginx" / "1.31" / "Dockerfile").write_text("FROM x\n")
+    monkeypatch.setattr(scanner, "scan",
+                        lambda i, s, f: VULNERABLE if i.endswith("1.30") else [])
+    result = runner.invoke(cli.app, ["publish", repo_dir, "--namespace", "", "-y"])
+    assert result.exit_code == 0, result.output
+    assert len([c for c in calls if c[0] == "push"]) == 3
+    assert "1 con corrección, 1 sin corrección" in result.output
+    # La ficha es una por repositorio: la última no debe borrar la versión anterior
+    about = [c[2] for c in calls if c[0] == "catalog"][-1]["aboutText"]
+    assert about.startswith("Hola")
+    assert "### 1.30" in about and "### 1.31" in about and "CVE-2" in about
+
+
+def test_push_publishes_vulnerable_image(calls, monkeypatch):
+    monkeypatch.setattr(scanner, "scan", lambda i, s: VULNERABLE)
+    result = runner.invoke(cli.app, ["push", "app:1", "-y"])
+    assert result.exit_code == 0, result.output
+    assert "CVE-1" in result.output
+    assert calls[-1] == ("push", f"{URI}:1")

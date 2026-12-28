@@ -51,7 +51,7 @@ images/
 
 Cada ejecución procesa **todas** las imágenes, también las ya publicadas, para mantenerlas al día. Las carpetas nuevas se incluyen solas.
 
-Por cada imagen construye desde cero (sin caché y con la imagen base recién descargada), escanea con Trivy, crea el repositorio si falta, sube la imagen y actualiza su ficha. La descripción sale de `LABEL description="..."`. Si una imagen falla, no se publica y las demás continúan.
+Por cada imagen construye desde cero (sin caché y con la imagen base recién descargada), escanea con Trivy, crea el repositorio si falta, sube la imagen y actualiza su ficha. La descripción sale de `LABEL description="..."`. Si una imagen falla, las demás continúan.
 
 ```bash
 ecr-publisher publish --dry-run                    # construye y escanea, sin usar AWS
@@ -71,9 +71,13 @@ ecr-publisher push mi-app:1.0 --repo otro --tag v1
 
 ### Escaneo de seguridad
 
-Las vulnerabilidades altas o críticas y los secretos impiden publicar. Cambia el límite con `--severity CRITICAL`.
+Las vulnerabilidades **no impiden publicar**: se informan. Así una imagen con problemas sin solución oficial recibe igual las correcciones que sí existen. El reporte indica, por paquete, los CVE y la versión que los corrige, o "sin corrección".
 
-Para aceptar vulnerabilidades concretas en `publish`, agrega un [`.trivyignore`](https://trivy.dev/docs/latest/configuration/filtering/) con sus CVE junto al Dockerfile. `--skip-scan` omite el escaneo por completo.
+`publish` también agrega ese reporte a la ficha pública de la galería, al final del texto de `README.md`. Si la imagen no tiene `README.md`, solo lo verás en la terminal.
+
+Por defecto se informan las severidades altas y críticas; cámbialo con `--severity`. Los secretos de esas severidades y un escaneo fallido **sí impiden publicar**. `--skip-scan` omite el escaneo por completo.
+
+En `publish`, un [`.trivyignore`](https://trivy.dev/docs/latest/configuration/filtering/) junto al Dockerfile oculta del reporte los CVE que indiques.
 
 ## Credenciales
 

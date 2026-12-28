@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import sys
 from contextlib import contextmanager
+from datetime import date
 from pathlib import Path
 from typing import Annotated, Optional
 
@@ -27,7 +28,7 @@ EXPECTED_ERRORS = (PublisherError, BotoCoreError, ClientError, OSError)
 
 Profile = Annotated[Optional[str], typer.Option(help="Perfil de AWS")]
 Yes = Annotated[bool, typer.Option("--yes", "-y", help="No pedir confirmación")]
-Severity = Annotated[str, typer.Option(help="Severidades que impiden publicar")]
+Severity = Annotated[str, typer.Option(help="Severidades que se informan")]
 SkipScan = Annotated[bool, typer.Option("--skip-scan", help="No escanear con Trivy")]
 
 
@@ -115,6 +116,13 @@ def get_namespace(option: str | None) -> str:
     return namespace
 
 
+def show_report(found: list[scanner.Vulnerability]) -> None:
+    typer.secho(f"Escaneo: {scanner.summary(found)}", fg="yellow" if found else "green")
+    for package, severities, fixed, ids in scanner.by_package(found):
+        solution = fixed if fixed == "sin corrección" else f"corregido en {fixed}"
+        typer.echo(f"  {package}  {severities}  {solution}  ({', '.join(ids)})")
+
+
 def upload(ecr, source: str, repo: str, tag: str) -> str:
     """Crea el repositorio si falta y sube la imagen. Docker ya debe tener login."""
     uri = aws.find_repository(ecr, repo) or aws.create_repository(ecr, repo)
@@ -170,7 +178,7 @@ def push(
         if build is not None:
             docker.build(build, image, file)
         if not skip_scan:
-            scanner.scan(image, severity)
+            show_report(scanner.scan(image, severity))
         docker.login(*aws.get_docker_login(ecr))
         target = upload(ecr, image, repo, tag)
         typer.secho(f"Publicada: {target}", fg="green")
@@ -200,7 +208,8 @@ def publish(
     """Reconstruye desde cero, escanea y publica todas las imágenes de un repositorio.
 
     Espera la estructura images/<nombre>/<tag>/Dockerfile. También actualiza la
-    ficha de la galería con README.md, USAGE.md y logo.png.
+    ficha de la galería con README.md, USAGE.md, logo.png y las vulnerabilidades
+    encontradas. Las vulnerabilidades no impiden publicar; los secretos sí.
     """
     with friendly_errors():
         images = project.discover(path, only)
@@ -236,6 +245,7 @@ def publish(
 
         # Si una imagen falla, las demás siguen; al final se resume todo
         results = []
+        scans: dict[str, dict] = {}  # por repositorio: las versiones comparten ficha
         for repo, image in zip(repos, images):
             source = f"{repo}:{image.tag}"
             typer.secho(f"\n== {source}", bold=True)
@@ -243,14 +253,20 @@ def publish(
             try:
                 docker.build(image.folder, source, fresh=True)
                 done = "construida"
+                found = None
                 if not skip_scan:
-                    scanner.scan(source, severity, image.folder / ".trivyignore")
+                    found = scanner.scan(source, severity, image.folder / ".trivyignore")
+                    show_report(found)
                     done = "construida y escaneada"
                 if not dry_run:
                     upload(ecr, source, repo, image.tag)
                     done = "publicada"
-                    aws.update_catalog(ecr, repo, project.catalog_data(image), docker.PLATFORM)
-                results.append((source, True, done))
+                    scans.setdefault(repo, {})[image.tag] = found
+                    data = project.catalog_data(image)
+                    project.add_security(data, scans[repo], severity, date.today())
+                    aws.update_catalog(ecr, repo, data, docker.PLATFORM)
+                report = "sin escanear" if found is None else scanner.summary(found)
+                results.append((source, True, f"{done}, {report}"))
             except EXPECTED_ERRORS as e:
                 typer.secho(f"Error: {e}", fg="red", err=True)
                 results.append((source, False, f"{done}, pero falló: {e}" if done else str(e)))
