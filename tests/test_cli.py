@@ -143,8 +143,8 @@ def test_push_vulnerable_image_never_reaches_aws(calls, monkeypatch):
     assert calls == []
 
 
-def test_platform_without_build_is_rejected(calls):
-    assert runner.invoke(cli.app, ["push", "app", "--platform", "x", "-y"]).exit_code == 1
+def test_file_without_build_is_rejected(calls):
+    assert runner.invoke(cli.app, ["push", "app", "--file", "x", "-y"]).exit_code == 1
     assert calls == []
 
 
@@ -213,3 +213,12 @@ def test_publish_always_builds_fresh(calls, monkeypatch, repo_dir):
     result = runner.invoke(cli.app, ["publish", repo_dir, "--namespace", "yo", "-y"])
     assert result.exit_code == 0, result.output
     assert fresh == [True, True]
+
+
+def test_push_rejected_platform_changes_nothing(calls, monkeypatch):
+    def wrong_platform(image):
+        raise PublisherError("es linux/arm64")
+
+    monkeypatch.setattr(docker, "require_image", wrong_platform)
+    assert runner.invoke(cli.app, ["push", "app", "-y"]).exit_code == 1
+    assert calls == []

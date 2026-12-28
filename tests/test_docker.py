@@ -70,3 +70,26 @@ def test_fresh_build_ignores_cache_and_pulls_base(monkeypatch, tmp_path, fresh):
     docker.build(tmp_path, "app:1", fresh=fresh)
     assert ("--no-cache" in calls[0]) is fresh
     assert ("--pull" in calls[0]) is fresh
+
+
+def test_builds_are_always_amd64(monkeypatch, tmp_path):
+    calls = []
+    monkeypatch.setattr(subprocess, "run", lambda args, **k:
+                        calls.append(args) or subprocess.CompletedProcess(args, 0))
+    docker.build(tmp_path, "app:1")
+    args = calls[0]
+    assert args[args.index("--platform") + 1] == "linux/amd64"
+    assert args[args.index("--build-arg") + 1] == "BUILDPLATFORM=linux/amd64"
+
+
+@pytest.mark.parametrize("found, accepted", [
+    ("linux/amd64\n", True), ("linux/arm64\n", False), ("windows/amd64\n", False), ("", False),
+])
+def test_only_amd64_images_are_accepted(monkeypatch, found, accepted):
+    monkeypatch.setattr(subprocess, "run", lambda args, **k:
+                        subprocess.CompletedProcess(args, 0, found, ""))
+    if accepted:
+        docker.require_image("app:1")
+    else:
+        with pytest.raises(PublisherError, match="solo se publica linux/amd64"):
+            docker.require_image("app:1")

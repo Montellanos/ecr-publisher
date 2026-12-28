@@ -131,9 +131,6 @@ def push(
         Optional[Path], typer.Option(metavar="<carpeta>", help="Construir antes la imagen desde esta carpeta")
     ] = None,
     file: Annotated[Optional[Path], typer.Option(metavar="<archivo>", help="Dockerfile para --build")] = None,
-    platform: Annotated[
-        Optional[str], typer.Option(help="Plataforma para --build, por ejemplo linux/amd64")
-    ] = None,
     repo: Annotated[
         Optional[str], typer.Option(help="Repositorio destino (por defecto, el de la imagen)")
     ] = None,
@@ -147,8 +144,8 @@ def push(
 ):
     """Escanea y publica una sola imagen. Quedará visible para todo el mundo."""
     with friendly_errors():
-        if build is None and (file or platform):
-            raise PublisherError("--file y --platform necesitan --build")
+        if build is None and file:
+            raise PublisherError("--file necesita --build")
         image_repo, image_tag = docker.parse_image(image)
         repo, tag = repo or image_repo, tag or image_tag
         docker.validate_target(repo, tag)
@@ -171,7 +168,7 @@ def push(
             spanish.confirm("La imagen será PÚBLICA. ¿Continuar?")
 
         if build is not None:
-            docker.build(build, image, file, platform)
+            docker.build(build, image, file)
         if not skip_scan:
             scanner.scan(image, severity)
         docker.login(*aws.get_docker_login(ecr))
@@ -192,7 +189,6 @@ def publish(
     namespace: Annotated[
         Optional[str], typer.Option(help="Prefijo de los repositorios (se recuerda)")
     ] = None,
-    platform: Annotated[str, typer.Option(help="Plataforma de las imágenes")] = "linux/amd64",
     severity: Severity = "HIGH,CRITICAL",
     skip_scan: SkipScan = False,
     dry_run: Annotated[
@@ -245,7 +241,7 @@ def publish(
             typer.secho(f"\n== {source}", bold=True)
             done = ""
             try:
-                docker.build(image.folder, source, platform=platform, fresh=True)
+                docker.build(image.folder, source, fresh=True)
                 done = "construida"
                 if not skip_scan:
                     scanner.scan(source, severity, image.folder / ".trivyignore")
@@ -253,7 +249,7 @@ def publish(
                 if not dry_run:
                     upload(ecr, source, repo, image.tag)
                     done = "publicada"
-                    aws.update_catalog(ecr, repo, project.catalog_data(image), platform)
+                    aws.update_catalog(ecr, repo, project.catalog_data(image), docker.PLATFORM)
                 results.append((source, True, done))
             except EXPECTED_ERRORS as e:
                 typer.secho(f"Error: {e}", fg="red", err=True)

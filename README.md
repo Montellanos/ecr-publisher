@@ -59,13 +59,13 @@ ecr-publisher publish --only nginx --only node
 ecr-publisher publish ./mi-repo --namespace mi-nombre
 ```
 
-El prefijo se pregunta la primera vez y se recuerda. Las imágenes se construyen para `linux/amd64`; cámbialo con `--platform`.
+El prefijo se pregunta la primera vez y se recuerda. Las imágenes se construyen y publican solo para `linux/amd64`; `push` rechaza las de otra plataforma.
 
 ### Publicar una sola imagen
 
 ```bash
 ecr-publisher push mi-app:1.0 --build .
-ecr-publisher push mi-app:1.0 --build . --file Dockerfile.prod --platform linux/amd64
+ecr-publisher push mi-app:1.0 --build . --file Dockerfile.prod
 ecr-publisher push mi-app:1.0 --repo otro --tag v1
 ```
 

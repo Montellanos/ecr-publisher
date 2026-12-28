@@ -9,6 +9,7 @@ from pathlib import Path
 from .errors import PublisherError
 
 REGISTRY = "public.ecr.aws"
+PLATFORM = "linux/amd64"  # todas las imágenes se publican solo para esta plataforma
 VALID_REPO = re.compile(r"[a-z0-9]+([._-]+[a-z0-9]+)*(/[a-z0-9]+([._-]+[a-z0-9]+)*)*")
 VALID_TAG = re.compile(r"\w[\w.-]{0,127}", re.ASCII)
 
@@ -32,7 +33,7 @@ def validate_target(repo: str, tag: str) -> None:
         raise PublisherError(f"Tag inválido: {tag}")
 
 
-def _run(*args: str, stdin: str | None = None, capture: bool = True) -> None:
+def _run(*args: str, stdin: str | None = None, capture: bool = True) -> str:
     try:
         result = subprocess.run(
             ["docker", *args],
@@ -47,11 +48,17 @@ def _run(*args: str, stdin: str | None = None, capture: bool = True) -> None:
     if result.returncode != 0:
         detail = (result.stderr or "").strip()
         raise PublisherError(f"Falló 'docker {args[0]}'. {detail}".strip())
+    return result.stdout or ""
 
 
 def require_image(image: str) -> None:
-    """Falla si la imagen no existe localmente o Docker no está corriendo."""
-    _run("image", "inspect", "--", image)
+    """Falla si la imagen no existe localmente o no es de la plataforma correcta."""
+    found = _run("image", "inspect", "--format", "{{.Os}}/{{.Architecture}}", "--", image).strip()
+    if found != PLATFORM:
+        raise PublisherError(
+            f"{image} es {found} y solo se publica {PLATFORM}. "
+            "Constrúyela con --build <carpeta>."
+        )
 
 
 def require_daemon() -> None:
@@ -59,13 +66,13 @@ def require_daemon() -> None:
 
 
 def build(folder: Path, image: str, file: Path | None = None,
-          platform: str | None = None, fresh: bool = False) -> None:
+          fresh: bool = False) -> None:
     """Con fresh, ignora la caché y descarga de nuevo la imagen base."""
-    args = ["build", "--tag", image]
+    args = ["build", "--tag", image, "--platform", PLATFORM]
+    # En una máquina ARM, "FROM --platform=$BUILDPLATFORM" traería una base ARM
+    args += ["--build-arg", f"BUILDPLATFORM={PLATFORM}"]
     if file:
         args += ["--file", str(file)]
-    if platform:
-        args += ["--platform", platform]
     if fresh:
         args += ["--no-cache", "--pull"]
     _run(*args, "--", str(folder), capture=False)
