@@ -134,4 +134,4 @@ ecr-publisher/
 
 ## Licencia
 
-[MIT](LICENSE)
+[MIT](https://github.com/Montellanos/ecr-publisher/blob/main/LICENSE)
