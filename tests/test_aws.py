@@ -79,3 +79,10 @@ def test_catalog_for_a_new_repository(ecr):
         "architectures": ["x86-64"], "operatingSystems": ["Linux"]}})
     aws.update_catalog(client, "app", {}, "linux/amd64")
     stub.assert_no_pending_responses()
+
+
+def test_aws_login_profiles_are_supported():
+    """Los perfiles creados con `aws login` necesitan boto3[crt]."""
+    from botocore.compat import HAS_CRT
+
+    assert HAS_CRT
