@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ecr-publisher"
+version = "0.1.0"
+description = "CLI que publica tus imágenes Docker en Amazon ECR Public"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { file = "LICENSE" }
+dependencies = ["typer", "boto3"]
+
+[project.optional-dependencies]
+dev = ["pytest", "build"]
+
+[project.urls]
+Repository = "https://github.com/Montellanos/ecr-publisher"
+
+[project.scripts]
+ecr-publisher = "ecr_publisher.cli:app"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
