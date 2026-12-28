@@ -59,7 +59,7 @@ ecr-publisher publish --only nginx --only node
 ecr-publisher publish ./mi-repo --namespace mi-nombre
 ```
 
-El prefijo se pregunta la primera vez y se recuerda. Las imágenes se construyen y publican solo para `linux/amd64`; `push` rechaza las de otra plataforma.
+El prefijo se pregunta la primera vez y se recuerda. Las imágenes se construyen y publican solo para `linux/amd64`; `push` rechaza las de otra plataforma. Se construyen sin provenance, para que cada tag sea un solo manifiesto.
 
 ### Publicar una sola imagen
 

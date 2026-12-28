@@ -80,6 +80,8 @@ def test_builds_are_always_amd64(monkeypatch, tmp_path):
     args = calls[0]
     assert args[args.index("--platform") + 1] == "linux/amd64"
     assert args[args.index("--build-arg") + 1] == "BUILDPLATFORM=linux/amd64"
+    assert "--provenance=false" in args  # un solo manifiesto en ECR
+    assert "--progress=plain" in args
 
 
 @pytest.mark.parametrize("found, accepted", [

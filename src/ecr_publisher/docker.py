@@ -71,6 +71,8 @@ def build(folder: Path, image: str, file: Path | None = None,
     args = ["build", "--tag", image, "--platform", PLATFORM]
     # En una máquina ARM, "FROM --platform=$BUILDPLATFORM" traería una base ARM
     args += ["--build-arg", f"BUILDPLATFORM={PLATFORM}"]
+    # Con provenance se subiría un índice con dos manifiestos, no solo la imagen
+    args += ["--provenance=false", "--progress=plain"]
     if file:
         args += ["--file", str(file)]
     if fresh:
